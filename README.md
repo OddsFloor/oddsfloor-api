@@ -9,7 +9,7 @@ The clients are thin. Each method is one route in the docs, takes the params the
 
 ## Install
 
-Python 3.9 or later:
+Python 3.10 or later:
 
 ```bash
 pip install oddsfloor              # REST, standard library only

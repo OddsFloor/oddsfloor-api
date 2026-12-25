@@ -1,4 +1,4 @@
-"""The package itself: one version, Python 3.9 syntax, no dependencies for REST."""
+"""The package itself: one version, Python 3.10 syntax, no dependencies for REST."""
 
 from __future__ import annotations
 
@@ -54,12 +54,12 @@ def test_the_version_is_the_same_in_pyproject_and_the_package():
     assert re.search(r'^version = "([^"]+)"', pyproject, re.M).group(1) == oddsfloor.__version__
 
 
-def test_every_source_file_parses_as_python_3_9():
-    # requires-python is >=3.9, and the tests here run on a newer Python. This catches
-    # syntax 3.9 doesn't have (match, `except*`, parenthesised context managers...).
+def test_every_source_file_parses_as_python_3_10():
+    # requires-python is >=3.10 (3.9 left GitHub's runners at its end of life), and the tests
+    # here run on a newer Python. This catches syntax 3.10 doesn't have (`except*`, PEP 695...).
     assert SOURCES
     for path in SOURCES:
-        ast.parse(path.read_text(encoding="utf-8"), filename=str(path), feature_version=(3, 9))
+        ast.parse(path.read_text(encoding="utf-8"), filename=str(path), feature_version=(3, 10))
 
 
 def test_the_rest_client_imports_only_the_standard_library():

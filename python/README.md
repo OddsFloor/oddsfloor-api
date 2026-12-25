@@ -12,7 +12,7 @@ pip install oddsfloor              # REST: standard library only, no dependencie
 pip install "oddsfloor[stream]"    # adds the WebSocket stream (websockets 15 to 17)
 ```
 
-Python 3.9 or newer.
+Python 3.10 or newer (3.9 is past its end of life).
 
 ## Quickstart
 
