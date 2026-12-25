@@ -1,0 +1,2524 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "OddsFloor API",
+    "version": "v1",
+    "summary": "Raw sportsbook prices from the OddsFloor feed, pregame and in-play, over REST and WebSocket.",
+    "description": "Raw sportsbook prices from the OddsFloor feed: every book, every market, every line we carry, pregame and in-play.\n\n- **Format:** JSON over HTTPS, `GET` only. Send `Accept-Encoding: gzip`, since a whole league with props is tens of MB before it's compressed.\n- **Auth:** your key in the `x-api-key` header (or `Authorization: Bearer <key>`). Keep it server-side: never in a web page or a public repo.\n- **Limit:** 300 requests a minute per key unless we set yours differently. `GET /v1/feed/me` shows yours. A `429` carries `retry-after`.\n- **Your key's plan** can cover all of the feed or part of it (bet types, books, sports, live prices, bet links, add-ons). On a key with some bet types, books or leagues, the answers hold only those prices. Live prices, bet links, add-ons and leagues that aren't on your key answer `403` and say which.\n- Every successful response carries `serverNow`, our clock: milliseconds since epoch, except on `/v1/feed/scores` and `/v1/feed/injuries`, where it's an ISO time.\n- Every error body carries `error`, a sentence saying what happened.\n\n**WebSocket.** `wss://api.oddsfloor.com/v1/feed/ws` pushes every price change after one full snapshot. OpenAPI can't describe a socket, so its messages are in `x-websocket` at the root of this file, and in full in the docs.\n\nThe docs are the contract: https://oddsfloorapi.com/api-docs (as markdown: https://oddsfloorapi.com/api-docs.md). A free 3-day trial key: https://oddsfloorapi.com/",
+    "contact": {
+      "name": "OddsFloor API",
+      "url": "https://oddsfloorapi.com/"
+    }
+  },
+  "externalDocs": {
+    "description": "The API docs",
+    "url": "https://oddsfloorapi.com/api-docs"
+  },
+  "servers": [
+    {
+      "url": "https://api.oddsfloor.com"
+    }
+  ],
+  "security": [
+    {
+      "apiKey": []
+    },
+    {
+      "bearer": []
+    }
+  ],
+  "tags": [
+    {
+      "name": "Account",
+      "description": "Your key."
+    },
+    {
+      "name": "Reference",
+      "description": "Books, leagues and games."
+    },
+    {
+      "name": "Odds",
+      "description": "Pregame prices, one league or one game, and their history."
+    },
+    {
+      "name": "Live",
+      "description": "In-play prices."
+    },
+    {
+      "name": "Add-ons",
+      "description": "Live scores and clock, and injury reports. On keys whose plan includes them."
+    },
+    {
+      "name": "Exchanges",
+      "description": "Exchange order books, with the dollars at each price."
+    },
+    {
+      "name": "Status",
+      "description": "Each book's feed uptime."
+    }
+  ],
+  "paths": {
+    "/v1/feed/me": {
+      "get": {
+        "operationId": "getMe",
+        "tags": [
+          "Account"
+        ],
+        "summary": "Your key",
+        "description": "Your key's name, last four characters, rate limit, and the date it's good through. Built on every call.",
+        "responses": {
+          "200": {
+            "description": "Your key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Me"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "405": {
+            "$ref": "#/components/responses/MethodNotAllowed"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/v1/feed/books": {
+      "get": {
+        "operationId": "listBooks",
+        "tags": [
+          "Reference"
+        ],
+        "summary": "Books",
+        "description": "Every book we've served prices from in the last 7 days, with its key and display name. Use the `key` values in any `books=` filter. A book that's down right now stays on it, and `/v1/feed/uptime` shows it down. We recheck the list every 10 minutes.",
+        "responses": {
+          "200": {
+            "description": "The books.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BooksBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "405": {
+            "$ref": "#/components/responses/MethodNotAllowed"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/v1/feed/leagues": {
+      "get": {
+        "operationId": "listLeagues",
+        "tags": [
+          "Reference"
+        ],
+        "summary": "Leagues",
+        "description": "Leagues on the board right now, with game counts.",
+        "responses": {
+          "200": {
+            "description": "The leagues.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LeaguesBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "405": {
+            "$ref": "#/components/responses/MethodNotAllowed"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/v1/feed/events": {
+      "get": {
+        "operationId": "listEvents",
+        "tags": [
+          "Reference"
+        ],
+        "summary": "Games",
+        "description": "Games: id, league, start time, teams, status. The list holds every upcoming game and every game that started in the last 6 hours.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/leagueList"
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "description": "Which games. Default `all`.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "upcoming",
+                "started",
+                "all"
+              ],
+              "default": "all"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The games.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventsBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "405": {
+            "$ref": "#/components/responses/MethodNotAllowed"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/v1/feed/odds": {
+      "get": {
+        "operationId": "getOdds",
+        "tags": [
+          "Odds"
+        ],
+        "summary": "Odds for a league",
+        "description": "Current prices for every upcoming game in a league, with bet links if you ask. A game drops off here when it starts, and its in-play prices are on `/v1/feed/live`. A whole league with every market is tens of MB before gzip: filter with `markets` and `books` if you can, ask for gzip, and use `since` or the WebSocket instead of pulling the whole league again.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/leagueRequired"
+          },
+          {
+            "$ref": "#/components/parameters/markets"
+          },
+          {
+            "$ref": "#/components/parameters/books"
+          },
+          {
+            "$ref": "#/components/parameters/stamps"
+          },
+          {
+            "$ref": "#/components/parameters/names"
+          },
+          {
+            "$ref": "#/components/parameters/links"
+          },
+          {
+            "$ref": "#/components/parameters/state"
+          },
+          {
+            "$ref": "#/components/parameters/since"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The league's prices, or with `since` only what changed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/OddsBody"
+                    },
+                    {
+                      "$ref": "#/components/schemas/OddsChanges"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "405": {
+            "$ref": "#/components/responses/MethodNotAllowed"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/v1/feed/odds/{eventId}": {
+      "get": {
+        "operationId": "getEventOdds",
+        "tags": [
+          "Odds"
+        ],
+        "summary": "Odds for one game",
+        "description": "One upcoming game, every market and line, with previous and opening prices and bet links. This route sends `link` without `links=1`; on a key without bet links the field isn't there.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/eventId"
+          },
+          {
+            "$ref": "#/components/parameters/markets"
+          },
+          {
+            "$ref": "#/components/parameters/books"
+          },
+          {
+            "$ref": "#/components/parameters/stamps"
+          },
+          {
+            "$ref": "#/components/parameters/names"
+          },
+          {
+            "$ref": "#/components/parameters/state"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The game.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventOddsBody"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "405": {
+            "$ref": "#/components/responses/MethodNotAllowed"
+          },
+          "409": {
+            "$ref": "#/components/responses/Started"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/v1/feed/history/{eventId}": {
+      "get": {
+        "operationId": "getHistory",
+        "tags": [
+          "Odds"
+        ],
+        "summary": "Price history for one game",
+        "description": "The prices we stored for one game, oldest first. We keep the newest 80 per line. A game that has started answers with an empty list.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/eventId"
+          },
+          {
+            "$ref": "#/components/parameters/markets"
+          },
+          {
+            "$ref": "#/components/parameters/books"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Keeps the newest N. Default 5000, max 50000.",
+            "schema": {
+              "type": "integer",
+              "default": 5000,
+              "maximum": 50000
+            },
+            "example": 20000
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The stored prices.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HistoryBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "405": {
+            "$ref": "#/components/responses/MethodNotAllowed"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/v1/feed/live": {
+      "get": {
+        "operationId": "getLive",
+        "tags": [
+          "Live"
+        ],
+        "summary": "In-play prices",
+        "description": "In-play prices, one entry per book per game, with that book's own team names and start time, and the game's league and `event` id. Only games we've matched to one of ours are listed. Match a game across books on `event`, not on names.",
+        "parameters": [
+          {
+            "name": "league",
+            "in": "query",
+            "description": "Our league slug, as on `/v1/feed/leagues`.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "nba"
+          },
+          {
+            "$ref": "#/components/parameters/books"
+          },
+          {
+            "$ref": "#/components/parameters/markets"
+          },
+          {
+            "name": "stamps",
+            "in": "query",
+            "description": "Adds `checkedAt` and `changedAt` to every price, as on the odds routes.",
+            "schema": {
+              "type": "integer",
+              "enum": [
+                1
+              ]
+            }
+          },
+          {
+            "$ref": "#/components/parameters/links"
+          },
+          {
+            "$ref": "#/components/parameters/state"
+          },
+          {
+            "name": "teams",
+            "in": "query",
+            "description": "Every entry's `home` and `away`, and each team's own outcomes, in our game's names (the ones `/v1/feed/events` gives), the same on every book. Without it they're the book's own.",
+            "schema": {
+              "type": "integer",
+              "enum": [
+                1
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The in-play games.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LiveBody"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "405": {
+            "$ref": "#/components/responses/MethodNotAllowed"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/v1/feed/scores": {
+      "get": {
+        "operationId": "getScores",
+        "tags": [
+          "Add-ons"
+        ],
+        "summary": "Live score and clock (add-on)",
+        "description": "The score and clock of every game in progress we can place, under the same event ids as the odds. NBA, NCAAB, NFL, NCAAF and NHL. A game we haven't read in the last 30 seconds isn't listed.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/leagueList"
+          },
+          {
+            "name": "eventId",
+            "in": "query",
+            "description": "Event ids, a comma list.",
+            "style": "form",
+            "explode": false,
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "minItems": 1
+            },
+            "example": [
+              "ev_8sKq2LwPzT4mXv1R"
+            ]
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The games in progress.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScoresBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "405": {
+            "$ref": "#/components/responses/MethodNotAllowed"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/v1/feed/injuries": {
+      "get": {
+        "operationId": "getInjuries",
+        "tags": [
+          "Add-ons"
+        ],
+        "summary": "Injury reports (add-on)",
+        "description": "Every injury report that isn't cleared, for the NBA, NFL, NHL, MLB and WNBA. A player leaves the list when the report is cleared.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/leagueList"
+          },
+          {
+            "name": "team",
+            "in": "query",
+            "description": "One team, as the reports name it.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "Atlanta Hawks"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The reports.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InjuriesBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "405": {
+            "$ref": "#/components/responses/MethodNotAllowed"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/v1/feed/depth": {
+      "get": {
+        "operationId": "getDepth",
+        "tags": [
+          "Exchanges"
+        ],
+        "summary": "Exchange order books for a league",
+        "description": "Exchange order books (Novig, ProphetX, Kalshi) for every upcoming game in a league: for every side of every line an exchange has, each price level you can bet at, best price first, with the dollars resting there. A whole league with props is big: filter with `markets=moneyline,spread,total` if you only need the main lines.",
+        "parameters": [
+          {
+            "name": "league",
+            "in": "query",
+            "required": true,
+            "description": "The league slug.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "nba"
+          },
+          {
+            "$ref": "#/components/parameters/markets"
+          },
+          {
+            "name": "books",
+            "in": "query",
+            "description": "Exchange keys: `novig`, `prophetx`, `kalshi`.",
+            "style": "form",
+            "explode": false,
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "minItems": 1
+            },
+            "example": [
+              "novig"
+            ]
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The league's order books.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DepthLeagueBody"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "405": {
+            "$ref": "#/components/responses/MethodNotAllowed"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/v1/feed/depth/{eventId}": {
+      "get": {
+        "operationId": "getEventDepth",
+        "tags": [
+          "Exchanges"
+        ],
+        "summary": "Exchange order books for one game",
+        "description": "The same for one game. Upcoming games only.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/eventId"
+          },
+          {
+            "$ref": "#/components/parameters/markets"
+          },
+          {
+            "name": "books",
+            "in": "query",
+            "description": "Exchange keys: `novig`, `prophetx`, `kalshi`.",
+            "style": "form",
+            "explode": false,
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "minItems": 1
+            },
+            "example": [
+              "novig"
+            ]
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The game's order books.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DepthEventBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "405": {
+            "$ref": "#/components/responses/MethodNotAllowed"
+          },
+          "409": {
+            "$ref": "#/components/responses/Started"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/v1/feed/uptime": {
+      "get": {
+        "operationId": "getUptime",
+        "tags": [
+          "Status"
+        ],
+        "summary": "Book uptime",
+        "description": "Each book's feed uptime: up or down right now, the last hour, 24 hours and 7 days, and the last 24 hours one by one. We check every book's feed every 15 to 20 seconds. Uptime lists the books on `/v1/feed/books` that we also check.",
+        "parameters": [
+          {
+            "name": "books",
+            "in": "query",
+            "description": "Book keys, a comma list. Default every book we track.",
+            "style": "form",
+            "explode": false,
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "minItems": 1
+            },
+            "example": [
+              "pinnacle",
+              "draftkings"
+            ]
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Each book's uptime.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UptimeBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "405": {
+            "$ref": "#/components/responses/MethodNotAllowed"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "apiKey": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "x-api-key",
+        "description": "Your key, as in `x-api-key: ofk_your_key_here`."
+      },
+      "bearer": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "The same key as `Authorization: Bearer <key>`."
+      }
+    },
+    "parameters": {
+      "leagueRequired": {
+        "name": "league",
+        "in": "query",
+        "description": "One league slug or a comma list (`nfl` or `nfl,ncaaf`). Ask for several leagues and you get the ones on your key.",
+        "style": "form",
+        "explode": false,
+        "schema": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1
+        },
+        "example": [
+          "nfl",
+          "ncaaf"
+        ],
+        "required": true
+      },
+      "leagueList": {
+        "name": "league",
+        "in": "query",
+        "description": "One league slug or a comma list.",
+        "style": "form",
+        "explode": false,
+        "schema": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1
+        },
+        "example": [
+          "nba",
+          "nhl"
+        ]
+      },
+      "markets": {
+        "name": "markets",
+        "in": "query",
+        "description": "Market names, a comma list. Default every market. Names are in the docs under Names, and `GET /v1/feed/odds/{eventId}` shows every market a game carries right now.",
+        "style": "form",
+        "explode": false,
+        "schema": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1
+        },
+        "example": [
+          "moneyline",
+          "spread",
+          "total"
+        ]
+      },
+      "books": {
+        "name": "books",
+        "in": "query",
+        "description": "Book keys from `/v1/feed/books`, a comma list. Default every book. A book that isn't on your key returns nothing for it, never an error.",
+        "style": "form",
+        "explode": false,
+        "schema": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1
+        },
+        "example": [
+          "draftkings",
+          "fanduel",
+          "pinnacle"
+        ]
+      },
+      "stamps": {
+        "name": "stamps",
+        "in": "query",
+        "description": "Adds `checkedAt` and `changedAt` to every price. Without it the body is unchanged.",
+        "schema": {
+          "type": "integer",
+          "enum": [
+            1
+          ]
+        }
+      },
+      "names": {
+        "name": "names",
+        "in": "query",
+        "description": "Adds `playerKey` to every price. Without it the body is unchanged.",
+        "schema": {
+          "type": "integer",
+          "enum": [
+            1
+          ]
+        }
+      },
+      "links": {
+        "name": "links",
+        "in": "query",
+        "description": "Adds `link` to every price, the book's bet slip or page for that exact selection, or `null`. Without it the body is unchanged.",
+        "schema": {
+          "type": "integer",
+          "enum": [
+            1
+          ]
+        }
+      },
+      "state": {
+        "name": "state",
+        "in": "query",
+        "example": "pa",
+        "description": "The US state the bet links are for, as its two-letter code. With no `state`, links are built for New Jersey. Anything that isn't a US state's code returns `400`.",
+        "schema": {
+          "type": "string",
+          "pattern": "^[A-Za-z]{2}$"
+        }
+      },
+      "since": {
+        "name": "since",
+        "in": "query",
+        "example": "0",
+        "description": "Only what changed since your last answer: `0` first, then the `version` you got. Keep every other param the same from one ask to the next. `links=1` with `since` is answered whole with `version: null`. `status=1` can't be combined with `since` (a `400`). Without it the body is unchanged.",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "eventId": {
+        "name": "eventId",
+        "in": "path",
+        "required": true,
+        "description": "An event id from `/v1/feed/events`.",
+        "schema": {
+          "type": "string"
+        },
+        "example": "ev_rJFfJLTKdTwq61rm"
+      }
+    },
+    "responses": {
+      "BadRequest": {
+        "description": "A required param is missing, or one the route can't take (a `state` that isn't a US state's code).",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "Unauthorized": {
+        "description": "No key, a wrong key, a replaced or revoked key, a key that's turned off, or a key past its end date. The `error` says which when it's the last two.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "Forbidden": {
+        "description": "A part of the feed that isn't on your key (live prices, bet links, a league or an add-on). The `error` says which.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "NotFound": {
+        "description": "No such event, or no such route.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "MethodNotAllowed": {
+        "description": "A method other than `GET`.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "Started": {
+        "description": "The game has started. In-play prices are on `/v1/feed/live`.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "TooManyRequests": {
+        "description": "Over your per-minute limit. Your limit is counted from your first request: the minute starts then, and resets 60 seconds later.",
+        "headers": {
+          "retry-after": {
+            "description": "How many seconds until your minute resets.",
+            "schema": {
+              "type": "integer"
+            }
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "Unavailable": {
+        "description": "That game, or the feed, couldn't be read this moment. Try again.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      }
+    },
+    "schemas": {
+      "Error": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string",
+            "description": "A sentence saying what happened, as in `no such event`."
+          }
+        },
+        "required": [
+          "error"
+        ],
+        "description": "Every error body carries `error`, a sentence saying what happened."
+      },
+      "ServerNow": {
+        "type": "integer",
+        "description": "Our clock: milliseconds since epoch."
+      },
+      "Event": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Event ids are stable for the life of the game.",
+            "examples": [
+              "ev_rJFfJLTKdTwq61rm"
+            ]
+          },
+          "league": {
+            "type": "string",
+            "description": "Our league slug, as on `/v1/feed/leagues`."
+          },
+          "sport": {
+            "type": "string",
+            "description": "The sport, read off the league: `football`, `basketball`, `hockey`, `baseball`, `soccer`, `mma`, `tennis`, `boxing` and `golf` when those are on the board, and `other` for a league we don't name."
+          },
+          "start": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "home": {
+            "type": "string"
+          },
+          "away": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "examples": [
+              "upcoming"
+            ]
+          },
+          "lastGood": {
+            "type": "boolean",
+            "description": "`true` when this game is our last full copy, 2 minutes old or less, because it couldn't be read at that moment. Its prices keep their own `readAt`. A game that has started never comes from a copy."
+          },
+          "asOf": {
+            "type": "integer",
+            "description": "With `lastGood`: when that copy was made, epoch ms."
+          }
+        },
+        "required": [
+          "id",
+          "league",
+          "sport",
+          "start",
+          "home",
+          "away",
+          "status"
+        ],
+        "description": "A game."
+      },
+      "Top": {
+        "type": "object",
+        "properties": {
+          "decimal": {
+            "type": "number"
+          },
+          "american": {
+            "type": "integer"
+          },
+          "size": {
+            "type": "number",
+            "description": "The dollars you can bet at this price."
+          }
+        },
+        "required": [
+          "decimal",
+          "american",
+          "size"
+        ],
+        "description": "Novig only, on pregame odds, and only when it says something new: a better price than the one above it, with less than $10 behind it. `american` and `decimal` on the price itself are always Novig's best price with at least $10 resting there, and that's the number to compare books with."
+      },
+      "Price": {
+        "type": "object",
+        "properties": {
+          "outcome": {
+            "type": "string",
+            "description": "A team (or fighter, or tennis player) name, `Over`, `Under` or `Draw`."
+          },
+          "player": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The player on a prop, one standard name per player, the same on every book and every game. On `team_total` it's the team, as the book wrote it. Otherwise `null`."
+          },
+          "bookPlayer": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What that book printed for the player (or the team on `team_total`), byte for byte. `null` where `player` is `null`."
+          },
+          "playerId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The player's id. `pl_...` is anchored to the league's roster: the same on every book, game and day. `pn_...` holds for that one game only. `null` with no player and on `team_total`."
+          },
+          "line": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "The spread (that side's own number), total or prop number. `null` on a moneyline."
+          },
+          "alt": {
+            "type": "boolean",
+            "description": "`false` = the book's main line, `true` = an alternate."
+          },
+          "american": {
+            "type": "integer"
+          },
+          "decimal": {
+            "type": "number",
+            "description": "Not rounded."
+          },
+          "readAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "The time of the read that last changed this book's prices for this game. Never proof of a recent read."
+          },
+          "checkedAt": {
+            "type": [
+              "string",
+              "integer",
+              "null"
+            ],
+            "description": "Only with `stamps=1`. When we last read this price's book, changed or not, or `null` where we don't have a read time we can stand behind. Never later than `serverNow` and never earlier than `readAt`."
+          },
+          "changedAt": {
+            "type": [
+              "string",
+              "integer",
+              "null"
+            ],
+            "description": "Only with `stamps=1`. When we first held this number. It moves only when the number changes."
+          },
+          "playerKey": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Only with `names=1`, on the two pregame odds routes. An id for one player on one game, like `pk_Xk3vQ9aLm2Ty`. Older than `playerId`, which is what to join on now."
+          },
+          "link": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "With `links=1` (always on `/v1/feed/odds/{eventId}`, for a key with bet links): the book's bet slip or page for that exact selection, or `null`."
+          },
+          "top": {
+            "$ref": "#/components/schemas/Top"
+          },
+          "prevAmerican": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "`/v1/feed/odds/{eventId}` only: the price we stored before this one for that exact line, or `null`."
+          },
+          "openAmerican": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "`/v1/feed/odds/{eventId}` only: the oldest price we still hold for that exact line (we keep the newest 80 per line), or `null`."
+          }
+        },
+        "required": [
+          "outcome",
+          "player",
+          "bookPlayer",
+          "playerId",
+          "line",
+          "alt",
+          "american",
+          "decimal",
+          "readAt"
+        ],
+        "description": "One book's price on one side of one line, pregame."
+      },
+      "BookPrices": {
+        "type": "object",
+        "properties": {
+          "book": {
+            "type": "string",
+            "description": "A book key, as on `/v1/feed/books`."
+          },
+          "prices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Price"
+            }
+          }
+        },
+        "required": [
+          "book",
+          "prices"
+        ]
+      },
+      "Market": {
+        "type": "object",
+        "properties": {
+          "market": {
+            "type": "string",
+            "description": "A market name, as under Names in the docs."
+          },
+          "books": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BookPrices"
+            }
+          }
+        },
+        "required": [
+          "market",
+          "books"
+        ]
+      },
+      "OddsEvent": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Event"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "markets": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Market"
+                }
+              }
+            },
+            "required": [
+              "markets"
+            ]
+          }
+        ],
+        "description": "A game with every market and line asked for."
+      },
+      "OddsBody": {
+        "type": "object",
+        "properties": {
+          "serverNow": {
+            "$ref": "#/components/schemas/ServerNow"
+          },
+          "count": {
+            "type": "integer"
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OddsEvent"
+            }
+          },
+          "unavailable": {
+            "type": "array",
+            "items": {},
+            "description": "Games that couldn't be read at that moment, left out of `events` rather than sent empty. Ask again."
+          },
+          "version": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Only with `since`. Send it back as `since` next time. `null` means the answer couldn't be by what changed: ask with `since=0` next time."
+          },
+          "full": {
+            "type": "boolean",
+            "description": "Only with `since`: `true` on a full answer. Replace your copy with it."
+          }
+        },
+        "required": [
+          "serverNow",
+          "count",
+          "events"
+        ],
+        "description": "Current prices for every upcoming game in a league. With `since`, a full answer (`full: true`, or `version: null`)."
+      },
+      "ChangedPrice": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Price"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "event": {
+                "type": "string"
+              },
+              "market": {
+                "type": "string"
+              },
+              "book": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "event",
+              "market",
+              "book"
+            ]
+          }
+        ]
+      },
+      "RemovedPrice": {
+        "type": "object",
+        "properties": {
+          "event": {
+            "type": "string"
+          },
+          "market": {
+            "type": "string"
+          },
+          "book": {
+            "type": "string"
+          },
+          "outcome": {
+            "type": "string"
+          },
+          "player": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "bookPlayer": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "playerId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "line": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "alt": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "event",
+          "market",
+          "book",
+          "outcome",
+          "player",
+          "bookPlayer",
+          "playerId",
+          "line",
+          "alt"
+        ],
+        "description": "A price to drop: its identity, without `american`, `decimal` and `readAt`."
+      },
+      "EventChanges": {
+        "type": "object",
+        "properties": {
+          "added": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Event"
+            }
+          },
+          "removed": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "added",
+          "removed"
+        ],
+        "description": "Games that came or went."
+      },
+      "OddsChanges": {
+        "type": "object",
+        "properties": {
+          "serverNow": {
+            "$ref": "#/components/schemas/ServerNow"
+          },
+          "version": {
+            "type": "string"
+          },
+          "full": {
+            "type": "boolean",
+            "const": false
+          },
+          "prices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChangedPrice"
+            },
+            "description": "Add each one, or replace the one you hold with the same identity."
+          },
+          "removed": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RemovedPrice"
+            },
+            "description": "Drop each of those prices."
+          },
+          "events": {
+            "$ref": "#/components/schemas/EventChanges"
+          }
+        },
+        "required": [
+          "serverNow",
+          "version",
+          "full",
+          "prices",
+          "removed"
+        ],
+        "description": "A changes answer to `since`. Apply it in this order: `events.removed`, then `removed`, then `prices`, then `events.added`. A price's identity is `event`, `market`, `book`, `outcome`, `player`, `line`, `alt`, and `bookPlayer` where it differs from `player`."
+      },
+      "EventOddsBody": {
+        "type": "object",
+        "properties": {
+          "serverNow": {
+            "$ref": "#/components/schemas/ServerNow"
+          },
+          "event": {
+            "$ref": "#/components/schemas/OddsEvent"
+          }
+        },
+        "required": [
+          "serverNow",
+          "event"
+        ]
+      },
+      "HistoryPrice": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Price"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "book": {
+                "type": "string"
+              },
+              "market": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "book",
+              "market"
+            ]
+          }
+        ]
+      },
+      "HistoryBody": {
+        "type": "object",
+        "properties": {
+          "serverNow": {
+            "$ref": "#/components/schemas/ServerNow"
+          },
+          "event": {
+            "$ref": "#/components/schemas/Event"
+          },
+          "count": {
+            "type": "integer"
+          },
+          "prices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HistoryPrice"
+            },
+            "description": "Oldest first."
+          }
+        },
+        "required": [
+          "serverNow",
+          "event",
+          "count",
+          "prices"
+        ]
+      },
+      "Score": {
+        "type": "object",
+        "properties": {
+          "home": {
+            "type": "integer"
+          },
+          "away": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "home",
+          "away"
+        ]
+      },
+      "LivePrice": {
+        "type": "object",
+        "properties": {
+          "market": {
+            "type": "string"
+          },
+          "outcome": {
+            "type": "string"
+          },
+          "player": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "bookPlayer": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "playerId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "line": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "american": {
+            "type": "integer"
+          },
+          "decimal": {
+            "type": "number"
+          },
+          "readAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "checkedAt": {
+            "type": [
+              "string",
+              "integer",
+              "null"
+            ],
+            "description": "Only with `stamps=1`."
+          },
+          "changedAt": {
+            "type": [
+              "string",
+              "integer",
+              "null"
+            ],
+            "description": "Only with `stamps=1`."
+          },
+          "link": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Only with `links=1`: the link we read with that live price, or `null`. Never the pregame link."
+          }
+        },
+        "required": [
+          "market",
+          "outcome",
+          "player",
+          "bookPlayer",
+          "playerId",
+          "line",
+          "american",
+          "decimal",
+          "readAt"
+        ],
+        "description": "One in-play price. In-play prices have no `alt` field."
+      },
+      "LiveGame": {
+        "type": "object",
+        "properties": {
+          "book": {
+            "type": "string"
+          },
+          "league": {
+            "type": "string",
+            "description": "Our league slug, the same one `/v1/feed/leagues` and the odds routes use."
+          },
+          "event": {
+            "type": "string",
+            "description": "The game's `id` on `/v1/feed/events` and the odds routes, the same for every book on that game."
+          },
+          "home": {
+            "type": "string",
+            "description": "The book's own team name, unless `teams=1`."
+          },
+          "away": {
+            "type": "string",
+            "description": "The book's own team name, unless `teams=1`."
+          },
+          "start": {
+            "type": "string",
+            "format": "date-time",
+            "description": "The book's own start time."
+          },
+          "readAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When we last read this book's game."
+          },
+          "ageMs": {
+            "type": "integer",
+            "description": "How old that read was at `serverNow`."
+          },
+          "score": {
+            "$ref": "#/components/schemas/Score"
+          },
+          "prices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LivePrice"
+            }
+          }
+        },
+        "required": [
+          "book",
+          "league",
+          "event",
+          "home",
+          "away",
+          "start",
+          "readAt",
+          "ageMs",
+          "prices"
+        ],
+        "description": "One book's in-play game. `score` is only there on a game where the book gives us its running score."
+      },
+      "LiveBody": {
+        "type": "object",
+        "properties": {
+          "serverNow": {
+            "$ref": "#/components/schemas/ServerNow"
+          },
+          "count": {
+            "type": "integer"
+          },
+          "games": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LiveGame"
+            }
+          }
+        },
+        "required": [
+          "serverNow",
+          "count",
+          "games"
+        ]
+      },
+      "ScoreGame": {
+        "type": "object",
+        "properties": {
+          "eventId": {
+            "type": "string"
+          },
+          "league": {
+            "type": "string"
+          },
+          "home": {
+            "type": "string"
+          },
+          "away": {
+            "type": "string"
+          },
+          "start": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "live",
+              "break",
+              "final"
+            ]
+          },
+          "period": {
+            "type": "integer"
+          },
+          "periodType": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "quarter",
+              "half",
+              "period",
+              null
+            ]
+          },
+          "clock": {
+            "type": "string"
+          },
+          "score": {
+            "$ref": "#/components/schemas/Score"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the score or clock last changed."
+          },
+          "delayed": {
+            "type": "boolean",
+            "description": "`true` when the score we're reading is marked as delayed."
+          }
+        },
+        "required": [
+          "eventId",
+          "league",
+          "home",
+          "away",
+          "start",
+          "status",
+          "period",
+          "periodType",
+          "clock",
+          "score",
+          "updatedAt",
+          "delayed"
+        ]
+      },
+      "ScoresBody": {
+        "type": "object",
+        "properties": {
+          "serverNow": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Our clock, as an ISO time on this route."
+          },
+          "count": {
+            "type": "integer"
+          },
+          "games": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ScoreGame"
+            }
+          }
+        },
+        "required": [
+          "serverNow",
+          "count",
+          "games"
+        ]
+      },
+      "Injury": {
+        "type": "object",
+        "properties": {
+          "league": {
+            "type": "string"
+          },
+          "team": {
+            "type": "string"
+          },
+          "player": {
+            "type": "string"
+          },
+          "playerId": {
+            "type": "string",
+            "description": "The same `pl_` id the odds routes carry, so a report joins to a player's props."
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "out",
+              "doubtful",
+              "questionable",
+              "probable",
+              "day-to-day",
+              "injured-reserve",
+              "suspended",
+              "other"
+            ]
+          },
+          "statusText": {
+            "type": "string"
+          },
+          "injury": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string"
+              },
+              "location": {
+                "type": "string"
+              },
+              "detail": {
+                "type": "string"
+              },
+              "side": {
+                "type": "string"
+              }
+            }
+          },
+          "returnDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "The report's own time."
+          },
+          "seenAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When we first read this status."
+          }
+        },
+        "required": [
+          "league",
+          "team",
+          "player",
+          "playerId",
+          "status",
+          "statusText",
+          "injury",
+          "updatedAt",
+          "seenAt"
+        ]
+      },
+      "InjuriesBody": {
+        "type": "object",
+        "properties": {
+          "serverNow": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Our clock, as an ISO time on this route."
+          },
+          "count": {
+            "type": "integer"
+          },
+          "injuries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Injury"
+            }
+          }
+        },
+        "required": [
+          "serverNow",
+          "count",
+          "injuries"
+        ]
+      },
+      "Level": {
+        "type": "object",
+        "properties": {
+          "american": {
+            "type": "integer"
+          },
+          "decimal": {
+            "type": "number"
+          },
+          "dollars": {
+            "type": "number",
+            "description": "Dollars resting at that price: what you can bet there right now."
+          },
+          "orders": {
+            "type": "integer",
+            "description": "How many orders make up the level. Novig gives real counts. Kalshi levels always say `1`. ProphetX levels leave it out."
+          },
+          "largest": {
+            "type": "number",
+            "description": "The biggest order in dollars. Kalshi's equals `dollars`. ProphetX levels leave it out."
+          }
+        },
+        "required": [
+          "american",
+          "decimal",
+          "dollars"
+        ]
+      },
+      "Ladder": {
+        "type": "object",
+        "properties": {
+          "book": {
+            "type": "string"
+          },
+          "market": {
+            "type": "string"
+          },
+          "outcome": {
+            "type": "string"
+          },
+          "player": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "bookPlayer": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "playerId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "line": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "readAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When we last read that ladder. Unlike `readAt` on prices, it moves on every read."
+          },
+          "totalDollars": {
+            "type": "number",
+            "description": "Every level added up."
+          },
+          "levels": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Level"
+            },
+            "description": "Each price level you can bet at, best price first. Levels under $10 are left out."
+          }
+        },
+        "required": [
+          "book",
+          "market",
+          "outcome",
+          "player",
+          "bookPlayer",
+          "playerId",
+          "line",
+          "readAt",
+          "totalDollars",
+          "levels"
+        ],
+        "description": "One side of one line on one exchange."
+      },
+      "Feeds": {
+        "type": "object",
+        "description": "Each exchange's own feed clock: `feedAt` is the newest data we have from it, `ageMs` how old that is. Both are `null` when the exchange gives no clock.",
+        "additionalProperties": {
+          "type": "object",
+          "properties": {
+            "feedAt": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "date-time"
+            },
+            "ageMs": {
+              "type": [
+                "integer",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "feedAt",
+            "ageMs"
+          ]
+        }
+      },
+      "DepthEventBody": {
+        "type": "object",
+        "properties": {
+          "serverNow": {
+            "$ref": "#/components/schemas/ServerNow"
+          },
+          "event": {
+            "$ref": "#/components/schemas/Event"
+          },
+          "feeds": {
+            "$ref": "#/components/schemas/Feeds"
+          },
+          "count": {
+            "type": "integer"
+          },
+          "ladders": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Ladder"
+            }
+          }
+        },
+        "required": [
+          "serverNow",
+          "event",
+          "feeds",
+          "count",
+          "ladders"
+        ]
+      },
+      "DepthLeagueBody": {
+        "type": "object",
+        "properties": {
+          "serverNow": {
+            "$ref": "#/components/schemas/ServerNow"
+          },
+          "feeds": {
+            "$ref": "#/components/schemas/Feeds"
+          },
+          "count": {
+            "type": "integer",
+            "description": "The number of games."
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/Event"
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "ladders": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Ladder"
+                      }
+                    }
+                  },
+                  "required": [
+                    "ladders"
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        "required": [
+          "serverNow",
+          "feeds",
+          "count",
+          "events"
+        ]
+      },
+      "Me": {
+        "type": "object",
+        "properties": {
+          "serverNow": {
+            "$ref": "#/components/schemas/ServerNow"
+          },
+          "key": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "last4": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "name",
+              "last4"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "examples": [
+              "active"
+            ]
+          },
+          "paidThrough": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "The date your key is good through, `null` for a key with no end date."
+          },
+          "limits": {
+            "type": "object",
+            "properties": {
+              "perMin": {
+                "type": "integer",
+                "description": "Requests a minute your key may make."
+              },
+              "usedThisMinute": {
+                "type": "integer",
+                "description": "Requests made in your current minute, this one included."
+              }
+            },
+            "required": [
+              "perMin",
+              "usedThisMinute"
+            ]
+          }
+        },
+        "required": [
+          "serverNow",
+          "key",
+          "status",
+          "paidThrough",
+          "limits"
+        ]
+      },
+      "BooksBody": {
+        "type": "object",
+        "properties": {
+          "serverNow": {
+            "$ref": "#/components/schemas/ServerNow"
+          },
+          "books": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "key": {
+                  "type": "string",
+                  "description": "Use it in any `books=` filter."
+                },
+                "name": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "key",
+                "name"
+              ]
+            }
+          }
+        },
+        "required": [
+          "serverNow",
+          "books"
+        ]
+      },
+      "LeaguesBody": {
+        "type": "object",
+        "properties": {
+          "serverNow": {
+            "$ref": "#/components/schemas/ServerNow"
+          },
+          "leagues": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "league": {
+                  "type": "string"
+                },
+                "sport": {
+                  "type": "string"
+                },
+                "upcoming": {
+                  "type": "integer",
+                  "description": "Games that haven't started."
+                },
+                "started": {
+                  "type": "integer",
+                  "description": "Games that started in the last 6 hours (their prices are on `/v1/feed/live`)."
+                }
+              },
+              "required": [
+                "league",
+                "sport",
+                "upcoming",
+                "started"
+              ]
+            }
+          }
+        },
+        "required": [
+          "serverNow",
+          "leagues"
+        ]
+      },
+      "EventsBody": {
+        "type": "object",
+        "properties": {
+          "serverNow": {
+            "$ref": "#/components/schemas/ServerNow"
+          },
+          "count": {
+            "type": "integer"
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Event"
+            }
+          }
+        },
+        "required": [
+          "serverNow",
+          "count",
+          "events"
+        ]
+      },
+      "UptimeBook": {
+        "type": "object",
+        "properties": {
+          "book": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "now": {
+            "type": "string",
+            "enum": [
+              "up",
+              "down",
+              "unknown"
+            ],
+            "description": "`unknown`: no check has seen it this hour or the hour before."
+          },
+          "downSince": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When it went down. Only there while it's down."
+          },
+          "uptime": {
+            "type": "object",
+            "properties": {
+              "h1": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "h24": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "d7": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "h1",
+              "h24",
+              "d7"
+            ],
+            "description": "Percent of checks that found it up, to one decimal: this clock hour and the one before, the last 24 hours, the last 7 days. `null` when there was nothing to go on."
+          },
+          "hours": {
+            "type": "array",
+            "items": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "description": "The last 24 hours, oldest first, the current hour last: each hour's percent, or `null` for an hour with no reading."
+          }
+        },
+        "required": [
+          "book",
+          "name",
+          "now",
+          "uptime",
+          "hours"
+        ]
+      },
+      "UptimeBody": {
+        "type": "object",
+        "properties": {
+          "serverNow": {
+            "$ref": "#/components/schemas/ServerNow"
+          },
+          "updatedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the newest check we counted ran. We recount at most every 30 seconds. `null` when the numbers can't be read."
+          },
+          "count": {
+            "type": "integer"
+          },
+          "books": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UptimeBook"
+            }
+          },
+          "note": {
+            "type": "string",
+            "description": "Says why, when the numbers can't be read (then `books` is empty)."
+          }
+        },
+        "required": [
+          "serverNow",
+          "updatedAt",
+          "count",
+          "books"
+        ]
+      }
+    }
+  },
+  "x-websocket": {
+    "url": "wss://api.oddsfloor.com/v1/feed/ws",
+    "description": "Subscribe once and get every price change pushed, instead of polling. The first frame for a subscription is the full answer (the same body as the matching GET), then only the prices whose number moved. Socket frames don't count toward your requests a minute.",
+    "auth": {
+      "header": "x-api-key",
+      "description": "Sign in with the `x-api-key` header on the connect. A wrong key there is refused with HTTP `401` before the socket opens. A client that can't set headers (a browser) connects without one and sends `{ \"op\": \"auth\", \"key\": \"...\" }` as the first message within 5 seconds."
+    },
+    "limits": {
+      "subscriptionsPerSocket": 20,
+      "socketsPerKey": 3,
+      "messagesPerSocketPer10Seconds": 30,
+      "description": "One key can hold up to 20 different subscriptions with `links`, `stamps`, `live` or `depth` at a time, across all its sockets, and up to 1.2 million prices at once. Past that you get an `error` naming the `sub`."
+    },
+    "clientMessages": {
+      "auth": {
+        "description": "Sign in, when the connect had no header.",
+        "example": {
+          "op": "auth",
+          "key": "ofk_your_key_here"
+        }
+      },
+      "subscribe": {
+        "description": "Without a `channel` you get a league's pregame odds (`league` required). `channel: \"live\"` is in-play (`league` optional). `channel: \"depth\"` is the exchange order books (`league` required). `league` can be one league, a comma list or `leagues` as an array; `markets` and `books` can be arrays or comma lists, and are optional. `stamps: true` (odds or live) adds `checkedAt` and `changedAt`; `links: true` (odds or live, with `state` for a state other than New Jersey) adds `link`; `teams: true` on a live subscribe gives our game's names. Subscribing to a cut you already hold answers `subscribed` again and sends no new snapshot.",
+        "fields": [
+          "op",
+          "channel",
+          "league",
+          "leagues",
+          "markets",
+          "books",
+          "stamps",
+          "links",
+          "state",
+          "teams"
+        ],
+        "example": {
+          "op": "subscribe",
+          "league": "nba",
+          "markets": [
+            "moneyline",
+            "spread",
+            "total"
+          ],
+          "books": [
+            "draftkings",
+            "fanduel"
+          ]
+        }
+      },
+      "unsubscribe": {
+        "description": "Names the same cut as its subscribe.",
+        "example": {
+          "op": "unsubscribe",
+          "league": "nba",
+          "markets": [
+            "moneyline",
+            "spread",
+            "total"
+          ],
+          "books": [
+            "draftkings",
+            "fanduel"
+          ]
+        }
+      },
+      "ping": {
+        "description": "Answered with `pong`.",
+        "example": {
+          "op": "ping"
+        }
+      }
+    },
+    "serverFrames": {
+      "hello": "After sign-in: `serverNow`, `key` (`id`, `name`, `last4`).",
+      "subscribed": "After a subscribe: `sub`, the id every frame for that subscription carries.",
+      "unsubscribed": "After an unsubscribe: `sub`.",
+      "snapshot": "First, and again whenever we resend the whole board (replace your copy): `sub`, `serverNow`, `data`, the same body as `GET /v1/feed/odds?league=`, `GET /v1/feed/live` or `GET /v1/feed/depth?league=`.",
+      "changes": "When something moved: `sub`, `serverNow`, `prices`, `removed`, and `events` (odds) or `scores` (live) where they apply. Apply `removed` before `prices`.",
+      "pong": "After a ping: `serverNow`.",
+      "error": "A message we couldn't act on, or a part of the feed that isn't on your key: `error`."
+    },
+    "sub": "`<channel>|<leagues>|<markets>|<books>` (channel `odds`, `live` or `depth`), sorted, with `*` for all, ending in `|stamps` or `|links:<state>` on those subscriptions. Example: `odds|nba|moneyline,spread,total|*`.",
+    "closeCodes": {
+      "1001": "The socket service restarted: reconnect and subscribe again.",
+      "1012": "Your plan changed (`this key's plan changed, reconnect`): connect and subscribe again.",
+      "4401": "A sign-in message with a wrong key, no sign-in within 5 seconds, or a key that's replaced, revoked, turned off or past its end date while the socket is open.",
+      "4408": "A client too far behind (more than 8 MB waiting for 5 minutes without once clearing, or too many big boards waiting at once). A client that isn't reading usually sees `1006` instead.",
+      "4429": "A fourth socket on one key, or more than 30 messages in 10 seconds."
+    },
+    "connectErrors": {
+      "401": "A wrong key in the `x-api-key` header on the connect.",
+      "503": "We're full: try again."
+    }
+  }
+}

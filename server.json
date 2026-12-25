@@ -1,0 +1,41 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.OddsFloor/oddsfloor",
+  "title": "OddsFloor odds API",
+  "description": "Live and pregame sports odds from the OddsFloor API: books, games, prices, line history and depth.",
+  "version": "0.2.0",
+  "websiteUrl": "https://oddsfloorapi.com/",
+  "repository": {
+    "url": "https://github.com/OddsFloor/oddsfloor-api",
+    "source": "github",
+    "subfolder": "js"
+  },
+  "packages": [
+    {
+      "registryType": "npm",
+      "registryBaseUrl": "https://registry.npmjs.org",
+      "identifier": "oddsfloor",
+      "version": "0.2.0",
+      "runtimeHint": "npx",
+      "transport": {
+        "type": "stdio"
+      },
+      "packageArguments": [
+        {
+          "type": "positional",
+          "value": "mcp",
+          "valueHint": "command",
+          "description": "Runs the MCP server on stdio."
+        }
+      ],
+      "environmentVariables": [
+        {
+          "name": "ODDSFLOOR_API_KEY",
+          "description": "Your OddsFloor API key. Get one, or a free 3-day trial key, at https://oddsfloorapi.com/",
+          "isRequired": true,
+          "isSecret": true
+        }
+      ]
+    }
+  ]
+}

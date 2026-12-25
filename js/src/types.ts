@@ -45,6 +45,11 @@ export interface Price extends PriceFields {
   prevAmerican?: number | null;
   /** One-game route only: the oldest price we still hold for that exact line. */
   openAmerican?: number | null;
+  /**
+   * Novig only, and only when a better price than `american` / `decimal` rests with less than $10 behind it.
+   * `size` is the dollars at that price. Compare books on `american` / `decimal`, not on this.
+   */
+  top?: { decimal: number; american: number; size: number };
 }
 
 /** A game, as on `/v1/feed/events`. */

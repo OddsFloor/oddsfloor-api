@@ -11,9 +11,15 @@
 #   --provenance needs no setup beyond the id-token permission below, but the repo has to be
 #   public, and package.json "repository" has to point at this repo.
 #
-# To release: set the version in js/package.json, commit, then
-#   git tag js-v0.1.0 && git push origin js-v0.1.0
+# To release: set the version in js/package.json, js/src/version.ts and server.json (its own "version" and the npm
+# package's), commit, then
+#   git tag js-v0.2.0 && git push origin js-v0.2.0
 # The tag has to match that version, or the job stops before publishing.
+#
+# The package carries the MCP server (`npx -y oddsfloor mcp`), so once npm has the version, the second job lists it on
+# the MCP registry (registry.modelcontextprotocol.io) from server.json. No setup and no token for that: it signs in with
+# this run's GitHub identity (OIDC), which the registry takes for the io.github.OddsFloor/ names of a repo in the
+# OddsFloor org, and it checks the published package.json's "mcpName" against server.json's "name".
 
 name: Publish JavaScript
 
@@ -55,3 +61,40 @@ jobs:
         run: npm publish --provenance --access public
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+
+  mcp-registry:
+    needs: publish
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write  # the registry signs this run in by its GitHub identity
+    env:
+      MCP_PUBLISHER_VERSION: v1.8.42
+      # sha256 of mcp-publisher_linux_amd64.tar.gz at that version, as the release's checksums file gives it.
+      # To move to a newer one, change both lines together.
+      MCP_PUBLISHER_SHA256: f4d61a0bff64fb829bb9be5baaa09e9d1fa3f63ada3f25d2017ce3a4109ba694
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check server.json names the version being released
+        run: |
+          version="${GITHUB_REF_NAME#js-v}"
+          for v in "$(jq -r .version server.json)" "$(jq -r '.packages[0].version' server.json)"; do
+            if [ "$v" != "$version" ]; then
+              echo "server.json says $v, the tag is $GITHUB_REF_NAME"
+              exit 1
+            fi
+          done
+      - name: Wait until npm serves that version
+        timeout-minutes: 10
+        run: |
+          version="${GITHUB_REF_NAME#js-v}"
+          until npm view "oddsfloor@$version" version > /dev/null 2>&1; do sleep 15; done
+      - name: Get mcp-publisher, checked against its pinned checksum
+        run: |
+          curl -sSfL -o mcp-publisher.tar.gz "https://github.com/modelcontextprotocol/registry/releases/download/${MCP_PUBLISHER_VERSION}/mcp-publisher_linux_amd64.tar.gz"
+          echo "${MCP_PUBLISHER_SHA256}  mcp-publisher.tar.gz" | sha256sum -c -
+          tar xzf mcp-publisher.tar.gz mcp-publisher
+      - name: Sign in to the MCP registry
+        run: ./mcp-publisher login github-oidc
+      - name: Publish server.json
+        run: ./mcp-publisher publish

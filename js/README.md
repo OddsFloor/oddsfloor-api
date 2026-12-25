@@ -139,8 +139,69 @@ try {
 - A network failure, a timeout, a 200 that isn't JSON and a missing key are `OddsFloorError`s too, with the
   original error as `cause`.
 
+## MCP server
+
+The package also runs an MCP server, so an AI assistant (Claude Desktop, Claude Code, Cursor or any other MCP client)
+can pull odds with your own key. It needs a key from [oddsfloorapi.com](https://oddsfloorapi.com/); a free 3-day trial
+key works. Nothing to install beyond Node 20 or newer: the client starts it with `npx -y oddsfloor mcp`.
+
+Claude Code:
+
+```bash
+claude mcp add --transport stdio oddsfloor --env ODDSFLOOR_API_KEY=ofk_your_key_here -- npx -y oddsfloor mcp
+```
+
+Claude Desktop (Settings, Developer, Edit Config, which opens `claude_desktop_config.json`) and Cursor (`~/.cursor/mcp.json`
+for every project, or `.cursor/mcp.json` in one) take the same block:
+
+```json
+{
+  "mcpServers": {
+    "oddsfloor": {
+      "command": "npx",
+      "args": ["-y", "oddsfloor", "mcp"],
+      "env": { "ODDSFLOOR_API_KEY": "ofk_your_key_here" }
+    }
+  }
+}
+```
+
+On Windows, if the client can't start `npx`, use `"command": "cmd"` with `"args": ["/c", "npx", "-y", "oddsfloor", "mcp"]`.
+The key sits in that config file on your own machine: don't commit one with your key in it.
+
+| Tool | What it gives the assistant | Route |
+|---|---|---|
+| `get_key_info` | Your key's name, rate limit and end date | `GET /v1/feed/me` |
+| `list_books` | Every book on the feed, with the key to filter on | `GET /v1/feed/books` |
+| `list_leagues` | Leagues on the board, with game counts | `GET /v1/feed/leagues` |
+| `list_events` | Games: id, league, start, teams, status | `GET /v1/feed/events` |
+| `get_odds` | Pregame prices for a league, by market and book | `GET /v1/feed/odds?league=` |
+| `get_event_odds` | One game, every market, with previous and opening prices | `GET /v1/feed/odds/{eventId}` |
+| `get_best_prices` | The best price per side and line, the books that have it, how many quote it | `GET /v1/feed/odds?league=` or `/v1/feed/odds/{eventId}` |
+| `get_live_odds` | In-play prices, one entry per book per game | `GET /v1/feed/live` |
+| `get_line_history` | Every stored move of one game's lines | `GET /v1/feed/history/{eventId}` |
+| `get_exchange_depth` | Exchange order books: each price level and the dollars on it | `GET /v1/feed/depth?league=` or `/v1/feed/depth/{eventId}` |
+| `get_book_uptime` | Each book's feed: up or down now, and over the last hour, day and week | `GET /v1/feed/uptime` |
+| `get_scores` | Live score and clock (add-on) | `GET /v1/feed/scores` |
+| `get_injuries` | Injury reports (add-on) | `GET /v1/feed/injuries` |
+
+A league with every market is far more than an assistant can read at once, so the odds tools default to moneyline,
+spread and total and each book's main line (name other markets, or set `alternates`, to get more), and a price's empty
+player fields are left out. An answer still over 60,000 characters is cut, with a `truncated` note saying how much was
+left out and how to narrow the ask. Errors come back as text the assistant can act on: a missing or refused key, a part
+of the feed that isn't on your key, a game that has started, or a `429` with the seconds to wait.
+
+Settings, all environment variables:
+
+- `ODDSFLOOR_API_KEY`: your key. `ODDSFLOOR_KEY`, the library's own, works too.
+- `ODDSFLOOR_MCP_MAX_CHARS`: the most characters one answer may be. Default 60000.
+- `ODDSFLOOR_BASE_URL`: for testing against another server. Defaults to `https://api.oddsfloor.com`.
+
+The server writes your key nowhere: not to its output, its log or an error.
+
 ## Docs
 
-Every route, field and limit: [oddsfloorapi.com/api-docs](https://oddsfloorapi.com/api-docs).
+Every route, field and limit: [oddsfloorapi.com/api-docs](https://oddsfloorapi.com/api-docs). As an OpenAPI 3.1 file:
+[oddsfloorapi.com/openapi.json](https://oddsfloorapi.com/openapi.json).
 
 MIT license.

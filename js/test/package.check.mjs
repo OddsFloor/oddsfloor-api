@@ -21,7 +21,7 @@ test("npm pack ships dist, the README and the LICENSE, and nothing else", () => 
   assert.equal(run.status, 0, run.stderr);
   const [{ files }] = JSON.parse(run.stdout);
   const paths = files.map((file) => file.path).sort();
-  for (const must of ["LICENSE", "README.md", "package.json", "dist/index.js", "dist/index.d.ts", "dist/client.js", "dist/stream.js", "dist/board.js"]) {
+  for (const must of ["LICENSE", "README.md", "package.json", "dist/index.js", "dist/index.d.ts", "dist/client.js", "dist/stream.js", "dist/board.js", "dist/cli.js", "dist/mcp.js", "dist/mcp-tools.js"]) {
     assert.ok(paths.includes(must), `${must} isn't in the package: ${paths.join(", ")}`);
   }
   const stray = paths.filter((path) => !["LICENSE", "README.md", "package.json"].includes(path) && !path.startsWith("dist/"));

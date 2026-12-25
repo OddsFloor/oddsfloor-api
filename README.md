@@ -3,6 +3,7 @@
 Official Python and JavaScript clients for the [OddsFloor odds API](https://oddsfloorapi.com/): sportsbooks, exchanges and prediction markets in one JSON shape, over REST and WebSocket.
 
 - **Docs:** https://oddsfloorapi.com/api-docs
+- **OpenAPI 3.1:** [openapi.json](openapi.json), also at https://oddsfloorapi.com/openapi.json
 - **Key:** start a free 3-day trial key at https://oddsfloorapi.com/
 
 The clients are thin. Each method is one route in the docs, takes the params the docs name, and gives back the API's own JSON untouched, so a field the API adds reaches your code without a new release.
@@ -86,6 +87,33 @@ for await (const frame of client.stream([{ league: "nfl", markets: ["moneyline"]
 
 Every param is in the docs. Errors come back as `OddsFloorError`, with the HTTP `status` and the API's own `error` message. A `403` says which part of the feed isn't on your key.
 
+## MCP server
+
+The JavaScript package also runs an MCP server, so an AI assistant (Claude Desktop, Claude Code, Cursor or any other MCP
+client) can pull odds with your own key. It needs a key from https://oddsfloorapi.com/; a free 3-day trial key works.
+
+```bash
+claude mcp add --transport stdio oddsfloor --env ODDSFLOOR_API_KEY=ofk_your_key_here -- npx -y oddsfloor mcp
+```
+
+Claude Desktop and Cursor take this block in their MCP config:
+
+```json
+{
+  "mcpServers": {
+    "oddsfloor": {
+      "command": "npx",
+      "args": ["-y", "oddsfloor", "mcp"],
+      "env": { "ODDSFLOOR_API_KEY": "ofk_your_key_here" }
+    }
+  }
+}
+```
+
+Its 13 tools cover every REST route: books, leagues, games, odds for a league or one game, the best price per side,
+in-play prices, line history, exchange order books, book uptime, scores and injuries. The list, the settings and the
+Windows note are in [js/README.md](js/README.md#mcp-server).
+
 ## Examples
 
 Runnable, in both languages, in [examples/](examples/):
@@ -102,6 +130,8 @@ Runnable, in both languages, in [examples/](examples/):
 | [python/](python/) | The Python package, `oddsfloor` on PyPI |
 | [js/](js/) | The JavaScript package, `oddsfloor` on npm |
 | [examples/](examples/) | The examples above |
+| [openapi.json](openapi.json) | Every REST route, param, response and error, as OpenAPI 3.1 (the socket is in `x-websocket`) |
+| [server.json](server.json) | The MCP server's entry for the MCP registry |
 
 ## License
 

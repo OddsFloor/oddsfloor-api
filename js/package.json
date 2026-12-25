@@ -1,7 +1,7 @@
 {
   "name": "oddsfloor",
-  "version": "0.1.0",
-  "description": "Official client for the OddsFloor odds API: REST, the WebSocket stream, and a local board kept current from it.",
+  "version": "0.2.0",
+  "description": "Official client for the OddsFloor odds API: REST, the WebSocket stream, a local board kept current from it, and an MCP server for AI assistants.",
   "license": "MIT",
   "homepage": "https://oddsfloorapi.com/",
   "repository": {
@@ -9,8 +9,12 @@
     "url": "git+https://github.com/OddsFloor/oddsfloor-api.git",
     "directory": "js"
   },
-  "keywords": ["odds", "odds-api", "sportsbook", "sports-data", "websocket"],
+  "keywords": ["odds", "odds-api", "sportsbook", "sports-data", "websocket", "mcp", "mcp-server", "model-context-protocol"],
   "type": "module",
+  "mcpName": "io.github.OddsFloor/oddsfloor",
+  "bin": {
+    "oddsfloor": "dist/cli.js"
+  },
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {
