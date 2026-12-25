@@ -38,7 +38,7 @@ stream = ["websockets>=15,<18"]
 [project.urls]
 Homepage = "https://oddsfloorapi.com/"
 Documentation = "https://oddsfloorapi.com/api-docs"
-Source = "https://github.com/oddsfloor/oddsfloor-api"
+Source = "https://github.com/OddsFloor/oddsfloor-api"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/oddsfloor"]

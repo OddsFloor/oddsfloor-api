@@ -6,7 +6,7 @@
   "homepage": "https://oddsfloorapi.com/",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/oddsfloor/oddsfloor-api.git",
+    "url": "git+https://github.com/OddsFloor/oddsfloor-api.git",
     "directory": "js"
   },
   "keywords": ["odds", "odds-api", "sportsbook", "sports-data", "websocket"],
