@@ -1,0 +1,62 @@
+# Tests both clients on every push and pull request.
+# Paths are relative to the repo root: python/ and js/.
+# No API key here: the live smoke tests skip themselves when ODDSFLOOR_KEY isn't set.
+
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  python:
+    name: Python ${{ matrix.python-version }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.9", "3.10", "3.11", "3.12", "3.13", "3.14"]
+    defaults:
+      run:
+        working-directory: python
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Install the package with its stream extra, and pytest
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install ".[stream]" pytest
+      - name: Test
+        run: python -m pytest -q
+
+  js:
+    name: Node ${{ matrix.node-version }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node-version: ["20", "22", "24"]
+    defaults:
+      run:
+        working-directory: js
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node-version }}
+      - name: Install
+        run: npm install
+      - name: Build with tsc
+        # --package=typescript uses the project's own TypeScript when it's a devDependency.
+        run: npx --yes --package=typescript tsc -p .
+      - name: Test
+        # The suite is test/*.check.mjs, as js/package.json runs it; the shell expands the
+        # glob, so this works on every Node in the matrix. Not `node --test test/`: from
+        # Node 21 the arguments are glob patterns, and a bare folder is loaded as a file and
+        # fails with "Cannot find module .../test".
+        run: node --test test/*.check.mjs

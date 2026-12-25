@@ -1,0 +1,46 @@
+{
+  "name": "oddsfloor",
+  "version": "0.1.0",
+  "description": "Official client for the OddsFloor odds API: REST, the WebSocket stream, and a local board kept current from it.",
+  "license": "MIT",
+  "homepage": "https://oddsfloorapi.com/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/oddsfloor/oddsfloor-api.git",
+    "directory": "js"
+  },
+  "keywords": ["odds", "odds-api", "sportsbook", "sports-data", "websocket"],
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "sideEffects": false,
+  "scripts": {
+    "clean": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\"",
+    "build": "tsc -p tsconfig.json",
+    "test": "npm run build && node --test test/*.check.mjs",
+    "prepack": "npm run clean && npm run build"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  },
+  "devDependencies": {
+    "@types/node": "^20.19.0",
+    "@types/ws": "^8.5.0",
+    "typescript": "^5.4.0"
+  }
+}

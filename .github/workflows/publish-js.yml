@@ -1,0 +1,57 @@
+# Publishes the JavaScript client to npm when a tag like js-v0.1.0 is pushed.
+#
+# One-time setup by the owner:
+#   1. On npmjs.com, sign in as the account (or org) that will own the "oddsfloor" package and
+#      make an access token that can publish it (Access Tokens > Generate New Token, granular,
+#      read and write on the package; for the first publish, before the package exists, give it
+#      write on all packages of that account).
+#   2. On GitHub, Settings > Secrets and variables > Actions, add it as a repository secret named
+#      NPM_TOKEN.
+#   npm caps how long a write token lasts. Replace the secret before it expires.
+#   --provenance needs no setup beyond the id-token permission below, but the repo has to be
+#   public, and package.json "repository" has to point at this repo.
+#
+# To release: set the version in js/package.json, commit, then
+#   git tag js-v0.1.0 && git push origin js-v0.1.0
+# The tag has to match that version, or the job stops before publishing.
+
+name: Publish JavaScript
+
+on:
+  push:
+    tags: ["js-v*"]
+
+permissions:
+  contents: read
+  id-token: write  # npm provenance signs the package with this run's identity
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: js
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          registry-url: "https://registry.npmjs.org"
+      - name: Install
+        run: npm install
+      - name: Build with tsc
+        run: npx --yes --package=typescript tsc -p .
+      - name: Test
+        run: node --test test/*.check.mjs
+      - name: Check the tag matches the package version
+        run: |
+          version="${GITHUB_REF_NAME#js-v}"
+          pkg="$(node -p "require('./package.json').version")"
+          if [ "$version" != "$pkg" ]; then
+            echo "Tag $GITHUB_REF_NAME doesn't match package.json version $pkg"
+            exit 1
+          fi
+      - name: Publish
+        run: npm publish --provenance --access public
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}

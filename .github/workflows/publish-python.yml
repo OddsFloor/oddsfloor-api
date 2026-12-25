@@ -1,0 +1,73 @@
+# Publishes the Python client to PyPI when a tag like py-v0.1.0 is pushed.
+#
+# It uses PyPI Trusted Publishing, so there's no token in this repo. One-time setup by the owner:
+#   1. On PyPI (https://pypi.org/manage/account/publishing/), add a pending publisher:
+#        PyPI project name: oddsfloor
+#        Owner: oddsfloor            Repository: oddsfloor-api
+#        Workflow: publish-python.yml
+#        Environment: pypi
+#      After the first upload the project exists, and the publisher sits under the project's
+#      Settings > Publishing instead.
+#   2. On GitHub, Settings > Environments, create an environment named "pypi".
+#      Add yourself as a required reviewer if you want to approve each upload by hand.
+#
+# To release: set the version in python/pyproject.toml, commit, then
+#   git tag py-v0.1.0 && git push origin py-v0.1.0
+# The tag has to match that version, or the build job stops before anything is uploaded.
+
+name: Publish Python
+
+on:
+  push:
+    tags: ["py-v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: python
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Test
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install ".[stream]" pytest
+          python -m pytest -q
+      - name: Build the sdist and wheel
+        run: |
+          python -m pip install build
+          python -m build
+      - name: Check the tag matches the package version
+        run: |
+          version="${GITHUB_REF_NAME#py-v}"
+          if ! ls dist/oddsfloor-"$version"-*.whl > /dev/null 2>&1; then
+            echo "Tag $GITHUB_REF_NAME doesn't match the built version:"
+            ls dist
+            exit 1
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: python-dist
+          path: python/dist/
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/p/oddsfloor
+    permissions:
+      id-token: write  # lets PyPI check this run is the trusted publisher
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: python-dist
+          path: dist/
+      - uses: pypa/gh-action-pypi-publish@release/v1

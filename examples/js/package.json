@@ -1,0 +1,12 @@
+{
+  "name": "oddsfloor-examples",
+  "private": true,
+  "description": "Runnable examples for the oddsfloor client. Installs the client from ../../js in this repo.",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "oddsfloor": "file:../../js"
+  }
+}
