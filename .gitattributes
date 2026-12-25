@@ -1,0 +1,2 @@
+# Every text file is stored and checked out with LF, on every OS (the first public push went up with CRLF from a Windows export)
+* text=auto eol=lf
